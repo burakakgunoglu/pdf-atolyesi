@@ -96,6 +96,34 @@ def _load_font(path, buffer):
     return pymupdf.Font(fontbuffer=buffer)
 
 
+_ROUNDTRIP = "1.450 EUR Iğdır Şişli Çeşme Gümüş"
+_rt_cache: dict = {}
+
+
+def roundtrips(path: str | None, buffer: bytes | None = None) -> bool:
+    """Bu fontla yazılan metin PDF'ten birebir geri okunuyor mu?
+
+    Örn. Windows'taki Arial/Calibri/Times ile yazılan boşluk U+00A0 olarak
+    okunur; o zaman diğer okuyucularda arama bozulur. Böyle fontlar elenir."""
+    key = path or hash(buffer)
+    if key not in _rt_cache:
+        ok = False
+        try:
+            d = pymupdf.open()
+            p = d.new_page()
+            if path:
+                p.insert_font(fontname="RT", fontfile=path)
+            else:
+                p.insert_font(fontname="RT", fontbuffer=buffer)
+            p.insert_text((50, 100), _ROUNDTRIP, fontname="RT", fontsize=12)
+            d2 = pymupdf.open(stream=d.tobytes(), filetype="pdf")
+            ok = d2[0].get_text().strip() == _ROUNDTRIP
+        except Exception:
+            ok = False
+        _rt_cache[key] = ok
+    return _rt_cache[key]
+
+
 def covers(font: pymupdf.Font, text: str) -> list[str]:
     """Fontta bulunmayan karakterleri döndürür."""
     missing = []
@@ -162,8 +190,11 @@ def candidates_for(doc: pymupdf.Document, span_font: str, flags: int, page: pymu
             if buf:
                 f = pymupdf.Font(fontbuffer=buf)
                 miss = covers(f, text)
-                if not miss:
+                if not miss and roundtrips(None, buf):
                     result.append(FontChoice(label=f"{span_font} (özgün yazı tipi)", path=None, buffer=buf))
+                elif not miss:
+                    notes.append(f"Özgün yazı tipi ({span_font}) ile yazılan metin diğer okuyucularda "
+                                 f"doğru aranamıyor; yerine eşdeğer yazı tipi kullanılacak.")
                 elif "+" in orig[2]:
                     notes.append(f"Özgün yazı tipi ({span_font}) belgeye yalnızca kullanılan harflerle "
                                  f"gömülmüş; yeni metindeki bazı karakterleri içermiyor.")
@@ -185,7 +216,7 @@ def candidates_for(doc: pymupdf.Document, span_font: str, flags: int, page: pymu
             if p.exists():
                 try:
                     f = _load_font_path(str(p))
-                    if not covers(f, text):
+                    if not covers(f, text) and roundtrips(str(p)):
                         result.append(FontChoice(label=f"{p.stem} (sistem yazı tipi, aynı aile)", path=str(p)))
                         break
                 except Exception:

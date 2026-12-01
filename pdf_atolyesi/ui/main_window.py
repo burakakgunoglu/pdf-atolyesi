@@ -232,7 +232,8 @@ class MainWindow(QMainWindow):
         for f in self._fonts:
             self.t_font.addItem(f.label.replace(" (programla gelen)", ""), f.path)
         win_arial = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "arial.ttf"
-        if win_arial.exists():
+        from ..core.fonts import roundtrips
+        if win_arial.exists() and roundtrips(str(win_arial)):
             self.t_font.insertItem(0, "Arial", str(win_arial))
         self.t_font.setCurrentIndex(max(0, self.t_font.findData(self.text_style["fontpath"])))
         self.t_font.activated.connect(lambda i: self._style_changed(fontpath=self.t_font.itemData(i)))

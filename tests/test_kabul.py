@@ -282,3 +282,13 @@ def test_sigmayan_metin_ve_turkce_font_yedegi(files, tmp_path):
     ed2.save(str(out))
     q = pymupdf.open(str(out))[0]
     assert q.search_for("Iğdır Şişli") and not q.search_for("Ankara")
+
+
+def test_bolunmez_bosluk_ureten_font_elenir(tmp_path, monkeypatch):
+    """Windows Arial gibi boşluğu U+00A0 olarak çıkaran font önerilmemeli."""
+    from pdf_atolyesi.core import fonts
+    lib = str(fonts.BUNDLED_DIR / "LiberationSans-Regular.ttf")
+    monkeypatch.setitem(fonts._rt_cache, lib, False)          # 'bozuk' gibi davran
+    assert not fonts.roundtrips(lib)
+    dv = str(fonts.BUNDLED_DIR / "DejaVuSans.ttf")
+    assert fonts.roundtrips(dv)
