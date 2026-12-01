@@ -1,0 +1,4 @@
+# Çalışma zamanı bağımlılıkları (sürümler sabitlendi)
+PyMuPDF==2.2
+PySide6-Essentials==6.12.1
+shiboken6==6.12.1

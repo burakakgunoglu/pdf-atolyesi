@@ -1,0 +1,74 @@
+name: Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Bağımlılıklar
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Kabul testleri (Windows)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
+
+      - name: Tek dosya EXE
+        shell: pwsh
+        run: |
+          $haric = @("tkinter","PySide6.QtQml","PySide6.QtQuick","PySide6.QtQuickWidgets","PySide6.QtNetwork","PySide6.QtSql","PySide6.QtOpenGL","PySide6.QtOpenGLWidgets","PySide6.QtConcurrent","PySide6.QtXml","PySide6.QtDesigner","PySide6.QtHelp","PySide6.QtUiTools","PySide6.QtSvgWidgets","PySide6.QtTest","PySide6.QtDBus")
+          $a = @("--noconfirm","--clean","--windowed","--onefile","--name","PDFAtolyesi","--add-data","pdf_atolyesi\fonts;pdf_atolyesi\fonts")
+          foreach ($m in $haric) { $a += @("--exclude-module",$m) }
+          python -m PyInstaller @a main.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: EXE açılış testi
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\PDFAtolyesi.exe -ArgumentList "ornekler\teklif.pdf" -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { Write-Error "EXE açılır açılmaz kapandı (çıkış kodu $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Get-Item dist\PDFAtolyesi.exe | Select-Object Name, Length
+
+      - name: Yapıt
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDFAtolyesi-exe
+          path: dist/PDFAtolyesi.exe
+
+      - name: Sürüm (Release) yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: PDF Atölyesi 1.0.${{ github.run_number }}
+          body: "Windows 11 64 bit. PDFAtolyesi.exe dosyasını indirip çift tıklayın; Python gerekmez."
+          files: dist/PDFAtolyesi.exe
+
+      - name: EXE'yi parçalayıp 'exe' dalına koy
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory parcalar | Out-Null
+          python -c "import pathlib;d=pathlib.Path('dist/PDFAtolyesi.exe').read_bytes();n=90*1024*1024;[pathlib.Path(f'parcalar/PDFAtolyesi.exe.{i:03d}').write_bytes(d[k:k+n]) for i,k in enumerate(range(0,len(d),n))]"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan exe
+          git rm -rf --cached . | Out-Null
+          git add -f parcalar
+          git commit -m "EXE build ${{ github.run_number }}"
+          git push -f origin exe
