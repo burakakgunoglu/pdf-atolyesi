@@ -28,7 +28,8 @@ def poppler_text(path) -> str | None:
     exe = shutil.which("pdftotext")
     if not exe:
         return None
-    return subprocess.run([exe, "-layout", str(path), "-"], capture_output=True, text=True).stdout
+    out = subprocess.run([exe, "-enc", "UTF-8", "-layout", str(path), "-"], capture_output=True).stdout
+    return out.decode("utf-8", errors="replace")
 
 
 def poppler_render(path, out_prefix, dpi=72) -> Path | None:

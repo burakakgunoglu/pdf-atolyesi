@@ -27,6 +27,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
 
+      - name: Teşhis
+        run: python tests/teshis.py
+
       - name: Kabul testleri - motor (Windows)
         timeout-minutes: 5
         run: python -m pytest -v tests/test_kabul.py
