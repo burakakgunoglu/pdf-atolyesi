@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: windows-exe
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -23,10 +27,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
 
-      - name: Kabul testleri (Windows)
+      - name: Kabul testleri - motor (Windows)
+        timeout-minutes: 5
+        run: python -m pytest -v tests/test_kabul.py
+
+      - name: Arayüz testleri (Windows)
+        timeout-minutes: 6
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -v tests
+        run: python -m pytest -v -s tests/test_arayuz.py
 
       - name: Tek dosya EXE
         shell: pwsh
