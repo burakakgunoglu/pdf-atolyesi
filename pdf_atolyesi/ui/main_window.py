@@ -151,8 +151,8 @@ class MainWindow(QMainWindow):
         v.zoomRequested.connect(self.step_zoom)
 
         self.panel = QStackedWidget()
-        self.panel.setMinimumWidth(230)
-        self.panel.setMaximumWidth(300)
+        self.panel.setMinimumWidth(220)
+        self.panel.setMaximumWidth(270)
         self.panels = {}
         self._build_panels()
 
@@ -167,8 +167,12 @@ class MainWindow(QMainWindow):
         split.addWidget(self.thumbs)
         split.addWidget(self.center)
         split.addWidget(self.panel)
+        split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
+        split.setStretchFactor(2, 0)
         split.setChildrenCollapsible(False)
+        split.setSizes([180, 2000, 250])
+        self.split = split
         self.setCentralWidget(split)
         self.status = self.statusBar()
         self.page_label = QLabel()
@@ -198,8 +202,11 @@ class MainWindow(QMainWindow):
         lay.addStretch()
 
         lay = self._panel("edit_text", "Metni düzenle")
-        self._hint(lay, "Değiştirmek istediğiniz tutar, tarih veya isme çift tıklayın. "
-                        "Kaydetmeden önce önizleme gösterilir; özgün konum, hizalama, renk ve punto korunur.")
+        self._hint(lay, "Sayfadaki tüm yazılar kesik çizgili kutu olarak görünür. Bir kutuya tıklayın ve "
+                        "doğrudan sayfada yazın; üstteki çubuktan yazı tipi, punto, kalın, italik, renk ve "
+                        "hizalamayı değiştirin.\n\n• Enter: yeni satır\n• Ctrl+Enter, “Tamam” ya da kutunun "
+                        "dışına tıklama: kaydet\n• Esc: vazgeç\n• Ctrl+Z: son düzenlemeyi geri al\n\n"
+                        "Paragraflar satır satır yeniden akar; alttaki yazıyla çakışırsa uyarı çıkar.")
         lay.addStretch()
 
         lay = self._panel("add_text", "Metin ekle")
@@ -380,6 +387,7 @@ class MainWindow(QMainWindow):
     def save(self) -> bool:
         if not self.ed:
             return False
+        self.view.end_session(commit=True)
         if not self.ed.save_path:
             return self.save_as()
         return self._save_to(self.ed.save_path)
@@ -420,6 +428,7 @@ class MainWindow(QMainWindow):
         return True
 
     def closeEvent(self, e):
+        self.view.end_session(commit=True)
         if self.maybe_save():
             e.accept()
         else:
@@ -556,6 +565,8 @@ class MainWindow(QMainWindow):
         if not self.ed:
             return
         n = max(0, min(n, self.ed.page_count - 1))
+        if n != self.view.page_no:
+            self.view.end_session(commit=True)
         self.view.page_no = n
         self.view.refresh()
         self.thumbs.blockSignals(True)
@@ -565,6 +576,7 @@ class MainWindow(QMainWindow):
 
     # ===================================================================== yakınlaştırma
     def set_zoom(self, z):
+        self.view.end_session(commit=True)
         z = max(0.2, min(6.0, z))
         self.view.zoom = z
         self.zoom_box.setCurrentText(f"%{round(z * 100)}")
@@ -619,6 +631,8 @@ class MainWindow(QMainWindow):
 
     # ===================================================================== araçlar
     def set_tool(self, key):
+        if key != "edit_text":
+            self.view.end_session(commit=True)
         self.tool_actions[key].setChecked(True)
         self.view.set_tool(key)
         self.panel.setCurrentWidget(self.panels[key])
@@ -783,10 +797,16 @@ class MainWindow(QMainWindow):
 
     # ===================================================================== geri al
     def undo(self):
+        if self.view.session is not None and self.view.session.active:
+            self.view.session.item.document().undo()
+            return
         if self.ed and self.ed.undo():
             self.status.showMessage("Geri alındı", 2000)
 
     def redo(self):
+        if self.view.session is not None and self.view.session.active:
+            self.view.session.item.document().redo()
+            return
         if self.ed and self.ed.redo():
             self.status.showMessage("Yinelendi", 2000)
 

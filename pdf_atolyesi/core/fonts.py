@@ -29,7 +29,12 @@ BUNDLED = {
     ("sans", True, True): "LiberationSans-BoldItalic.ttf",
     ("serif", False, False): "LiberationSerif-Regular.ttf",
     ("serif", True, False): "LiberationSerif-Bold.ttf",
+    ("serif", False, True): "LiberationSerif-Italic.ttf",
+    ("serif", True, True): "LiberationSerif-BoldItalic.ttf",
     ("mono", False, False): "LiberationMono-Regular.ttf",
+    ("mono", True, False): "LiberationMono-Bold.ttf",
+    ("mono", False, True): "LiberationMono-Italic.ttf",
+    ("mono", True, True): "LiberationMono-BoldItalic.ttf",
     ("dejavu", False, False): "DejaVuSans.ttf",
     ("dejavu", True, False): "DejaVuSans-Bold.ttf",
 }

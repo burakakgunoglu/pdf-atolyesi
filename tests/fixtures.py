@@ -35,6 +35,35 @@ def make_offer(path: Path):
     c.save()
 
 
+def make_letter(path: Path):
+    """Çok satırlı paragraf, adres satırları ve kalın başlık içeren yazı."""
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    fd = FONT.parent
+    pdfmetrics.registerFont(TTFont("LibSans", str(FONT)))
+    pdfmetrics.registerFont(TTFont("LibSansB", str(fd / "LiberationSans-Bold.ttf")))
+    c = canvas.Canvas(str(path), pagesize=(595, 842))
+    c.setFont("LibSansB", 14)
+    c.drawString(60, 780, "Navlun Teklifi Hakkında")
+    c.setFont("LibSans", 11)
+    for k, t in enumerate(["MSG Lojistik A.Ş.", "Barbaros Bulvarı No: 12", "Beşiktaş / İstanbul"]):
+        c.drawString(60, 740 - k * 14, t)
+    para = ("Sayın yetkili, 12 Aralık tarihli yükleme için İstanbul çıkışlı Hamburg teslimli "
+            "komple tır taşıması teklifimiz aşağıda bilgilerinize sunulmuştur. Fiyatlarımıza "
+            "navlun, sigorta ve gümrük işlemleri dahildir; KDV hariçtir.")
+    words, line, y = para.split(), "", 680
+    for w in words:
+        t = (line + " " + w).strip()
+        if pdfmetrics.stringWidth(t, "LibSans", 11) > 380:
+            c.drawString(60, y, line); y -= 14; line = w
+        else:
+            line = t
+    c.drawString(60, y, line)
+    c.drawString(60, y - 40, "Saygılarımızla,")
+    c.save()
+
+
 def make_scanned_cmr(path: Path):
     """Yalnızca görüntüden oluşan, 90 derece döndürülmüş CMR sayfası."""
     img = Image.new("RGB", (1240, 1754), (245, 245, 240))
@@ -96,7 +125,9 @@ def build_all(folder: Path) -> dict:
         "A": folder / "A.pdf",
         "B": folder / "B.pdf",
         "stamp": folder / "kase.png",
+        "letter": folder / "yazi.pdf",
     }
+    make_letter(files["letter"])
     make_offer(files["offer"])
     make_scanned_cmr(files["cmr"])
     make_form(files["form"])

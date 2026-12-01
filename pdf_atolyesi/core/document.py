@@ -10,7 +10,7 @@ from pathlib import Path
 import pymupdf
 
 from .overlays import Overlay, TextOverlay, ImageOverlay, clone_overlays
-from . import textedit
+from . import textedit, textblocks
 from .geometry import to_unrotated
 
 UNDO_LIMIT = 40
@@ -158,6 +158,24 @@ class EditorDocument:
         trial_doc, _ = textedit.trial(self._data, plan)  # güvenli değilse burada hata verir
         self._checkpoint("Metni düzenle")
         self.doc = trial_doc
+        self._doc_changed()
+
+    # ------------------------------------------------ Adobe benzeri paragraf düzenleme
+    def paragraphs(self, page_no: int) -> list:
+        key = (id(self._data), page_no)
+        if getattr(self, "_para_key", None) != key:
+            self._para_key = key
+            self._para_cache = textblocks.find_paragraphs(self.doc[page_no], page_no)
+        return self._para_cache
+
+    def plan_paragraph(self, para, lines: list[str], style) -> "textblocks.ParaPlan":
+        page = self.doc[para.page_no]
+        return textblocks.make_plan(self.doc, page, para, lines, style, self.paragraphs(para.page_no))
+
+    def apply_paragraph_edit(self, plan):
+        new_doc, _ = textblocks.trial(self._data, plan)
+        self._checkpoint("Metni düzenle")
+        self.doc = new_doc
         self._doc_changed()
 
     # ------------------------------------------------------------------ eklemeler

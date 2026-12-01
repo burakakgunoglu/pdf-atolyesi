@@ -126,6 +126,28 @@ class OverlayItem(QGraphicsObject):
         self._press_pos = None
 
 
+class ParaBox(QGraphicsRectItem):
+    """“Metni düzenle” aracında her yazı kutusu."""
+
+    def __init__(self, rect, para):
+        super().__init__(rect)
+        self.para = para
+        self.setPen(QPen(QColor(59, 130, 246, 150), 1, Qt.DashLine))
+        self.setBrush(Qt.NoBrush)
+        self.setAcceptHoverEvents(True)
+        self.setZValue(6)
+        self.setCursor(Qt.IBeamCursor)
+        self.setToolTip("Düzenlemek için tıklayın")
+
+    def hoverEnterEvent(self, e):
+        self.setBrush(QColor(59, 130, 246, 35))
+        self.setPen(QPen(QColor(29, 78, 216), 1.5))
+
+    def hoverLeaveEvent(self, e):
+        self.setBrush(Qt.NoBrush)
+        self.setPen(QPen(QColor(59, 130, 246, 150), 1, Qt.DashLine))
+
+
 class PageView(QGraphicsView):
     editTextAt = Signal(int, QPointF)       # sayfa, döndürülmemiş nokta
     addTextAt = Signal(int, QPointF)        # sayfa, ekran noktası
@@ -155,6 +177,7 @@ class PageView(QGraphicsView):
         self._ink_pts = []
         self._search_rects = []
         self._selected_id = None
+        self.session = None
         self.scene().selectionChanged.connect(self._sel_changed)
 
     # ---------------------------------------------------------------- çizim
@@ -187,7 +210,38 @@ class PageView(QGraphicsView):
             self._pix_cache[key] = qp
         return self._pix_cache[key]
 
+    def end_session(self, commit=True):
+        if self.session is not None and self.session.active:
+            if commit:
+                self.session.commit()
+            else:
+                self.session._finish()
+
+    def background_at(self, rect) -> QColor:
+        """Yazının çevresindeki zemin rengi (hücre rengi korunsun diye)."""
+        img = self._render().toImage()
+        k = self.zoom * self.devicePixelRatioF()
+        r = rect_to_display(self.page(), rect)
+        pts = []
+        for t in (0.1, 0.3, 0.5, 0.7, 0.9):
+            x = r.x0 + r.width * t
+            pts += [(x, r.y0 - 1.5), (x, r.y1 + 1.5)]
+        pts += [(r.x0 - 1.5, (r.y0 + r.y1) / 2), (r.x1 + 1.5, (r.y0 + r.y1) / 2)]
+        cols = []
+        for x, y in pts:
+            px, py = int(x * k), int(y * k)
+            if 0 <= px < img.width() and 0 <= py < img.height():
+                c = img.pixelColor(px, py)
+                cols.append((c.red(), c.green(), c.blue()))
+        if not cols:
+            return QColor(255, 255, 255)
+        cols.sort(key=lambda c: sum(c))
+        m = cols[len(cols) // 2]
+        return QColor(*m)
+
     def refresh(self):
+        if self.session is not None and self.session.active:
+            self.session._finish()
         sc = self.scene()
         sc.blockSignals(True)
         sc.clear()
@@ -207,6 +261,11 @@ class PageView(QGraphicsView):
             it = sc.addRect(QRectF(d.x0 * self.zoom, d.y0 * self.zoom, d.width * self.zoom, d.height * self.zoom),
                             QPen(QColor(255, 120, 0), 2), QBrush(QColor(255, 160, 0, 70)))
             it.setZValue(5)
+        if self.tool == "edit_text":
+            for p in self.doc.paragraphs(self.page_no):
+                d = rect_to_display(pg, p.bbox + (-1.5, -1.5, 1.5, 1.5))
+                sc.addItem(ParaBox(QRectF(d.x0 * self.zoom, d.y0 * self.zoom,
+                                          d.width * self.zoom, d.height * self.zoom), p))
         interactive = self.tool in ("select", "add_text", "image")
         for ov in self.doc.overlays[self.page_no]:
             it = OverlayItem(ov, pg, self.zoom)
@@ -263,6 +322,24 @@ class PageView(QGraphicsView):
         sp = self.mapToScene(e.position().toPoint())
         item = self.itemAt(e.position().toPoint())
         on_overlay = isinstance(item, OverlayItem)
+        if self.tool == "edit_text" and e.button() == Qt.LeftButton:
+            if self.session is not None and self.session.active:
+                if self.session.frame.rect().contains(sp):
+                    super().mousePressEvent(e)          # yazı içinde imleç / seçim
+                    return
+                self.session.commit()                    # dışarı tıklandı: kaydet
+                item = self.itemAt(e.position().toPoint())
+            box = next((i for i in self.items(e.position().toPoint()) if isinstance(i, ParaBox)), None)
+            if box is not None:
+                if self.page().rotation == 0:
+                    from .inline_edit import InlineSession
+                    self.session = InlineSession(self, box.para, sp)
+                else:
+                    self.editTextAt.emit(self.page_no, QPointF(*self._unrot(sp)))
+                return
+            if self._inside(sp) and not self.doc.paragraphs(self.page_no):
+                self.editTextAt.emit(self.page_no, QPointF(*self._unrot(sp)))
+            return
         if e.button() == Qt.LeftButton and self._inside(sp) and not on_overlay:
             pg = self.page_no
             if self.tool == "add_text":
@@ -325,6 +402,9 @@ class PageView(QGraphicsView):
         super().mouseReleaseEvent(e)
 
     def mouseDoubleClickEvent(self, e):
+        if self.session is not None and self.session.active:
+            super().mouseDoubleClickEvent(e)
+            return
         sp = self.mapToScene(e.position().toPoint())
         item = self.itemAt(e.position().toPoint())
         if isinstance(item, OverlayItem):
@@ -336,6 +416,9 @@ class PageView(QGraphicsView):
         super().mouseDoubleClickEvent(e)
 
     def keyPressEvent(self, e):
+        if self.session is not None and self.session.active:
+            super().keyPressEvent(e)
+            return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self._selected_id is not None:
             self.doc.remove_overlay(self._selected_id)
             self._selected_id = None
