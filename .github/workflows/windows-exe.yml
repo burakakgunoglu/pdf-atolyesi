@@ -36,13 +36,13 @@ jobs:
 
       - name: Kabul testleri - motor (Windows)
         timeout-minutes: 5
-        run: python -m pytest -v tests/test_kabul.py
+        run: python -m pytest -v tests/test_kabul.py tests/test_paragraf.py
 
       - name: Arayüz testleri (Windows)
         timeout-minutes: 6
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -v -s tests/test_arayuz.py
+        run: python -m pytest -v -s tests/test_arayuz.py tests/test_yerinde.py
 
       - name: Tek dosya EXE
         shell: pwsh
